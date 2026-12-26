@@ -1,0 +1,190 @@
+Lean (version 4.24.0, arm64-apple-darwin23.6.0, commit 797c613eb9b6d4ec95db23e3e00af9ac6657f24b, Release)
+Stock Lean release, implicit Init only. No mathlib or other packages.
+52b7cdb6f2144b569b855295cd3d25b83f3e766f15d9f95bac3685d8d4e9badc  Window.lean
+def Window.missing : {α : Type} → Window.Alphabet α → [DecidableEq α] → List α → Nat → Nat :=
+fun {α} A [DecidableEq α] w n => (List.filter (Window.absent w) (Window.words A n)).length
+def Window.Exact : {α : Type} → Window.Alphabet α → [DecidableEq α] → List α → Nat → Prop :=
+fun {α} A [DecidableEq α] w i => Window.missing A w i = 0 ∧ 0 < Window.missing A w (i + 1)
+def Window.Target : {α : Type} → Window.Alphabet α → [DecidableEq α] → Nat → Nat → Nat → List α → Prop :=
+fun {α} A [DecidableEq α] i g d w => Window.Exact A w i ∧ Window.missing A w (i + g + 1) = d
+@[reducible] def Window.State : Type → Nat → Nat → Nat → Type :=
+fun α i g d => Window.Digit i × Window.Table α g d
+def Window.capacity : {α : Type} → Window.Alphabet α → Nat → Nat → Nat → Nat :=
+fun {α} A i g d => (i + 2) * (d + 2) ^ ((g + 2) * A.letters.length)
+def Window.Good : {α : Type} →
+  {i g d : Nat} → Window.Alphabet α → [DecidableEq α] → List α → Nat → Window.State α i g d → Prop :=
+fun {α} {i g d} A [DecidableEq α] w j s => Window.Exact A w j ∧ ↑s.fst = Window.clip i j ∧ Window.Tracks A w j s.snd
+def Window.Tracks : {α : Type} →
+  {g d : Nat} → Window.Alphabet α → [DecidableEq α] → List α → Nat → Window.Table α g d → Prop :=
+fun {α} {g d} A [DecidableEq α] w j B =>
+  ∀ (r : Nat),
+    r < g + 2 → ∀ (x : α), r ≤ g ∨ Window.row A w j x = 0 → Window.get B r x = Window.clip d (Window.row A w (j + r) x)
+def Window.accept : {α : Type} → {i g d : Nat} → Window.Alphabet α → Window.State α i g d → Bool :=
+fun {α} {i g d} A s => decide (↑s.fst = i ∧ Window.clip d (Window.total A.letters (Window.get s.snd g)) = d)
+def Window.budget : {α : Type} → Window.Alphabet α → Nat → Nat → Nat → Nat :=
+fun {α} A i g d => (i + g + 1) * (A.letters.length * (d + 1))
+def Window.Possible : {α : Type} → Window.Alphabet α → [DecidableEq α] → Nat → Nat → Nat → Nat → Prop :=
+fun {α} A [DecidableEq α] i g d n => ∃ w, w.length = n ∧ Window.Target A i g d w
+def Window.Unbounded : {α : Type} → Window.Alphabet α → [DecidableEq α] → Nat → Nat → Nat → Prop :=
+fun {α} A [DecidableEq α] i g d => ∀ (b : Nat), ∃ w, b ≤ w.length ∧ Window.Target A i g d w
+Window.words_distinct {α : Type} (A : Window.Alphabet α) (n : Nat) : (Window.words A n).Nodup
+Window.universal {α : Type} (A : Window.Alphabet α) [DecidableEq α] (w : List α) (n : Nat) :
+  Window.missing A w n = 0 ↔ ∀ (v : List α), v.length = n → v.Sublist w
+Window.correct {α : Type} (A : Window.Alphabet α) [DecidableEq α] (i g d : Nat) (w : List α) :
+  Window.accept A (Window.run A i g d w) = true ↔ Window.Target A i g d w
+Window.contained {α : Type} (A : Window.Alphabet α) {i g d : Nat} (s : Window.State α i g d) :
+  Window.code A s ∈ Window.codes A i g d
+Window.faithful {α : Type} (A : Window.Alphabet α) {i g d : Nat} {s t : Window.State α i g d}
+  (h : Window.code A s = Window.code A t) : s = t
+Window.capacity_eq {α : Type} (A : Window.Alphabet α) (i g d : Nat) :
+  (Window.codes A i g d).length = Window.capacity A i g d
+Window.bounded_witness {α : Type} (A : Window.Alphabet α) [DecidableEq α] (i g d : Nat) :
+  (∃ w, Window.Target A i g d w) ↔ ∃ u, u.length < Window.capacity A i g d ∧ Window.Target A i g d u
+Window.solutions_distinct {α : Type} (A : Window.Alphabet α) [DecidableEq α] (i g d n : Nat) :
+  (Window.solutions A i g d n).Nodup
+Window.mem_solutions {α : Type} (A : Window.Alphabet α) [DecidableEq α] (w : List α) (i g d n : Nat) :
+  w ∈ Window.solutions A i g d n ↔ w.length = n ∧ Window.Target A i g d w
+Window.count_eq {α : Type} (A : Window.Alphabet α) [DecidableEq α] (i g d n : Nat) :
+  Window.count A i g d n = (Window.solutions A i g d n).length
+Window.stable_tail {α : Type} (A : Window.Alphabet α) [DecidableEq α] (i g d t : Nat) :
+  Window.Possible A i g d (Window.budget A i g d + 1 + t) ↔ Window.Possible A i g d (Window.budget A i g d + 1)
+Window.inverse {α : Type} (A : Window.Alphabet α) [DecidableEq α] (i k d : Nat) (hk : i < k) :
+  Window.checkAny A i (k - i - 1) d = true ↔
+    ∃ w, (∀ (v : List α), v.length = i → v.Sublist w) ∧ 0 < Window.missing A w (i + 1) ∧ Window.missing A w k = d
+Window.unbounded_iff {α : Type} (A : Window.Alphabet α) [DecidableEq α] (i g d : Nat) :
+  Window.Unbounded A i g d ↔ 0 < Window.count A i g d (Window.budget A i g d + 1)
+Window.finite_total {α : Type} (A : Window.Alphabet α) [DecidableEq α] (i g d : Nat)
+  (hz : Window.count A i g d (Window.budget A i g d + 1) = 0) :
+  ∃ l,
+    l.Nodup ∧
+      (∀ (w : List α), w ∈ l ↔ Window.Target A i g d w) ∧ l.length = Window.subtotal A i g d (Window.budget A i g d + 1)
+Window.infinite_total {α : Type} (A : Window.Alphabet α) [DecidableEq α] (i g d : Nat)
+  (hp : 0 < Window.count A i g d (Window.budget A i g d + 1)) (l : List (List α)) :
+  ∃ w, Window.Target A i g d w ∧ ¬w ∈ l
+Window.reject_small {α : Type} (A : Window.Alphabet α) [DecidableEq α] (i g d : Nat) (h : d < A.letters.length ^ g) :
+  Window.checkAny A i g d = false
+Window.relative {α : Type} (A : Window.Alphabet α) [DecidableEq α] (i g d : Nat) :
+  (∃ w, Window.Target A i g d w) ↔ ∃ B, Window.reach A i B ∧ Window.clip d (Window.total A.letters (Window.get B g)) = d
+Window.small_deficit {α : Type} (A : Window.Alphabet α) [DecidableEq α] (i d : Nat) (hd : 0 < d)
+  (hle : d ≤ A.letters.length) : ∃ w, Window.Target A i 0 d w
+Window.parameter_reduction {α : Type} (A : Window.Alphabet α) [DecidableEq α] (i g d : Nat) (hd : 0 < d) :
+  (∃ w, Window.Target A i g d w) ↔
+    g = 0 ∧ d ≤ A.letters.length ∨
+      A.letters.length ≤ d ∧
+        A.letters.length ^ g ≤ d ∧ ∃ B, Window.reach A i B ∧ Window.clip d (Window.total A.letters (Window.get B g)) = d
+Window.guard_example :
+  Window.Exact Window.two [false] 0 ∧
+    Window.Exact Window.two [false, false] 0 ∧
+      (∀ (x : Bool), Window.row Window.two [false] 0 x = Window.row Window.two [false, false] 0 x) ∧
+        Window.Target Window.two 1 0 3 [true, false] ∧ Window.Target Window.two 1 0 2 [true, false, false]
+'Window.total_cons' does not depend on any axioms
+'Window.total_eq' depends on axioms: [Quot.sound]
+'Window.total_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.total_lower' depends on axioms: [propext, Quot.sound]
+'Window.heads_cons' does not depend on any axioms
+'Window.head_distinct' depends on axioms: [propext, Quot.sound]
+'Window.heads_distinct' depends on axioms: [propext, Quot.sound]
+'Window.heads_length' depends on axioms: [propext]
+'Window.words_distinct' depends on axioms: [propext, Quot.sound]
+'Window.words_count' depends on axioms: [propext]
+'Window.mem_words' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.filter_heads' depends on axioms: [propext]
+'Window.missing_succ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.missing_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.universal' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.all_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.empty_row' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.keep' depends on axioms: [propext, Quot.sound]
+'Window.update_row' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.filter_le' depends on axioms: [propext, Quot.sound]
+'Window.row_lower' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.mono_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.mono' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.unique' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.exact_empty' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.stays' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.refreshed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.increase' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.clipped_add' depends on axioms: [propext, Quot.sound]
+'Window.clipped_total' depends on axioms: [propext, Quot.sound]
+'Window.clipped_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.clipped_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.get_bound' depends on axioms: [propext, Quot.sound]
+'Window.get_le' depends on axioms: [propext, Quot.sound]
+'Window.start_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.write_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.sum_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.column_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.shift_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.advance' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.run_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.fin_mem' depends on axioms: [propext]
+'Window.vectors_length' depends on axioms: [propext]
+'Window.vectors_mem' depends on axioms: [propext, Quot.sound]
+'Window.pairs_length' depends on axioms: [propext]
+'Window.pair_mem' depends on axioms: [propext, Quot.sound]
+'Window.capacity_eq' depends on axioms: [propext]
+'Window.contained' depends on axioms: [propext, Quot.sound]
+'Window.faithful' depends on axioms: [propext, Quot.sound]
+'Window.sublength' depends on axioms: [propext, Quot.sound]
+'Window.trace_length' depends on axioms: [propext, Quot.sound]
+'Window.trace_member' depends on axioms: [propext, Quot.sound]
+'Window.trace_nodup' depends on axioms: [propext, Quot.sound]
+'Window.minimal_length' depends on axioms: [propext, Quot.sound]
+'Window.minimize' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.bounded_witness' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.ways_walk' depends on axioms: [propext, Quot.sound]
+'Window.walk_reverse' depends on axioms: [propext, Quot.sound]
+'Window.mem_sources' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.sources_distinct' depends on axioms: [propext, Quot.sound]
+'Window.mem_solutions' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.solutions_distinct' depends on axioms: [propext, Quot.sound]
+'Window.count_eq' depends on axioms: [propext, Quot.sound]
+'Window.count_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.compare_total' depends on axioms: [propext, Quot.sound]
+'Window.sum_bound' depends on axioms: [propext, Quot.sound]
+'Window.same_total' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.same_missing' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.same_cons' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.same_target' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.decreasing' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.mass_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.initial_mass' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.edit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.neighbors' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.tail_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.stable_tail' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.tail_at' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.small' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.check_any' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.unbounded_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.inverse' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.subtotal_eq' depends on axioms: [propext, Quot.sound]
+'Window.mem_through' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.through_distinct' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.finite_total' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.long_member' depends on axioms: [propext, Quot.sound]
+'Window.infinite_total' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.sum_lower' depends on axioms: [propext, Quot.sound]
+'Window.growth' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.gap_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.reject_small' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.push' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.idle_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.reach_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.reach_step' depends on axioms: [propext, Quot.sound]
+'Window.reach_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.relative' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.only_value' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.sum_append' depends on axioms: [propext]
+'Window.sum_ones' depends on axioms: [propext, Quot.sound]
+'Window.base_omissions' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.no_change' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.has_letter' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.full_block' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.preserve' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.small_deficit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.parameter_reduction' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Window.guard_example' depends on axioms: [propext, Classical.choice, Quot.sound]
+Clean build passed. All 110 axiom reports checked.

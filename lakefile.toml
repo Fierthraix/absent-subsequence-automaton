@@ -1,0 +1,6 @@
+name = "Window"
+version = "1.0.0"
+defaultTargets = ["Window"]
+
+[[lean_lib]]
+name = "Window"
